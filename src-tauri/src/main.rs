@@ -8,9 +8,16 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIconBuilder, MouseButton, MouseButtonState, TrayIconEvent};
 
 const PORT: u16 = 3080;
-/// Default `dsh` CLI entry script (local checkout of deepseek-ai/deepseek-harness).
-/// Override with the `DSH_BIN` environment variable.
+
+/// Default `dsh` CLI entry script. Override with the `DSH_BIN` environment
+/// variable (see `which_dsh_bin`). The built-in value below is an example
+/// path for this platform — adjust to your local checkout or set `DSH_BIN`.
+#[cfg(target_os = "macos")]
 const DSH_BIN: &str = "/Users/r/DataSpace/Development/AI/deepseek-harness/deepseek-harness/apps/cli/lib/bin.js";
+#[cfg(target_os = "windows")]
+const DSH_BIN: &str = r"C:\deepseek-harness\apps\cli\lib\bin.js";
+#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+const DSH_BIN: &str = "/opt/deepseek-harness/apps/cli/lib/bin.js";
 
 /// Managed state holding the spawned `dsh web` child process, if we own it.
 struct DshProcess(Mutex<Option<Child>>);
@@ -20,7 +27,9 @@ fn port_ready() -> bool {
 }
 
 /// Resolve a usable `node` binary. Prefers PATH; falls back to the user's
-/// nvm-managed node. Returns `None` if neither is executable.
+/// nvm-managed node (Finder/Dock launches don't inherit the shell PATH).
+/// Returns `None` if neither is executable.
+#[cfg(target_os = "macos")]
 fn which_node() -> Option<String> {
     // PATH lookup via `which node` (portable across shells).
     if let Ok(out) = Command::new("which").arg("node").output() {
@@ -37,6 +46,14 @@ fn which_node() -> Option<String> {
         return Some(fallback.to_string());
     }
     None
+}
+
+/// Non-macOS: let `Command` resolve `node` through PATH at spawn time.
+/// (Windows has `where` instead of `which`, and other quirks vary per
+/// shell — delegating resolution avoids per-platform lookup code.)
+#[cfg(not(target_os = "macos"))]
+fn which_node() -> Option<String> {
+    Some("node".to_string())
 }
 
 /// Resolve the `dsh` CLI entry script. Prefers the `DSH_BIN` environment

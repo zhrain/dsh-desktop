@@ -53,7 +53,9 @@ dsh-desktop/
 │   ├── Cargo.toml           # tauri 2 + tray-icon feature
 │   └── icons/               # 应用图标（含托盘用的 32x32.png）
 ├── scripts/
-│   ├── build-macos.sh       # 一键构建：清理→编译→拷贝→签名→验证
+│   ├── build-macos.sh       # macOS 一键构建：清理→编译→拷贝→签名→验证
+│   ├── build-windows.ps1    # Windows 构建：检查 cargo/WebView2 → 编译 → exe
+│   ├── build-linux.sh       # Linux 构建：依赖检查 → 编译 → binary
 │   ├── sign-macos.sh        # ad-hoc 签名 + 去隔离标记
 │   └── sign-and-quarantine.sh  # 早期签名脚本（等价功能）
 ├── dist/index.html          # 前端占位页（重定向到 127.0.0.1:3080）
@@ -63,14 +65,18 @@ dsh-desktop/
 
 ## 环境要求
 
-- macOS 10.15+（`tauri.conf.json` 中 `minimumSystemVersion`）
-- Rust 工具链（本机约定 `~/.cargo/bin/cargo`）
-- [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) 已克隆并构建完成（`pnpm install && pnpm run build`）——路径需与 `DSH_BIN` 解析结果一致（见「配置」）
-- node 可用（PATH 或 nvm）
+|<span></span>| macOS | Windows | Linux |
+|---|------|---------|-------|
+| 系统 | 10.15+ | 10/11（需 WebView2 Runtime，通常已内置） | 常见发行版 + WebKitGTK 4.1 安装包 |
+| Rust | ✅ | ✅（rustup） | ✅（rustup） |
+| node | PATH 或 nvm | PATH | PATH |
+| deepseek-harness | 已克隆构建，路径应匹配 `DSH_BIN`（见「配置」） | 同左 | 同左 |
 
 ## 构建与运行
 
-### 方式一：一键脚本（推荐）
+### macOS
+
+**一键脚本（推荐）：**
 
 ```bash
 cd dsh-desktop
@@ -80,7 +86,7 @@ open "DeepSeek Harness.app"
 
 脚本会自动完成：清理 → `cargo build --release` → 拷贝 binary 到 `.app` → ad-hoc 签名 → 签名/图标/隔离标记验证。
 
-### 方式二：手动分步
+**手动分步：**
 
 ```bash
 # 1. 编译 release
@@ -94,6 +100,42 @@ cp target/release/dsh-desktop "../DeepSeek Harness.app/Contents/MacOS/dsh-deskto
 cd ..
 bash scripts/sign-macos.sh
 ```
+
+### Windows
+
+```powershell
+cd dsh-desktop
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+```
+
+脚本检查 cargo / WebView2 → `cargo build --release` → 产出 `src-tauri\target\release\dsh-desktop.exe`。运行前确保 node 在 PATH 中，并用 `DSH_BIN` 指定本机 dsh 入口：
+
+```powershell
+$env:DSH_BIN = "C:\your\deepseek-harness\apps\cli\lib\bin.js"
+.\src-tauri\target\release\dsh-desktop.exe
+```
+
+对外分发需要代码签名证书（`signtool sign`），脚本末尾有示例。
+
+### Linux
+
+先装系统依赖（脚本检测到缺失会给出对应发行版命令）：
+
+```bash
+# Ubuntu/Debian
+sudo apt install libwebkit2gtk-4.1-dev build-essential \
+  libappindicator3-dev librsvg2-dev patchelf
+
+cd dsh-desktop && bash scripts/build-linux.sh
+```
+
+产物为 `src-tauri/target/release/dsh-desktop`：
+
+```bash
+DSH_BIN=/path/to/your/deepseek-harness/apps/cli/lib/bin.js ./src-tauri/target/release/dsh-desktop
+```
+
+需要 .deb/AppImage/rpm 等安装包时用 `cargo tauri build`（需另装对应打包工具链）。
 
 ### 日常使用
 
@@ -133,10 +175,12 @@ DSH_BIN=/path/to/your/deepseek-harness/apps/cli/lib/bin.js open "DeepSeek Harnes
 
 ## 已知限制
 
-- **仅针对 macOS 适配**：构建/签名脚本、托盘行为细节均为 macOS 设计；Linux/Windows 未测试。
-- **重编译后必须重新签名**：`codesign` 会随二进制变化失效，忘记签名会触发 Gatekeeper 警告。
-- **ad-hoc 签名仅限本机自用**：分发给其他用户需正式 Apple 开发者证书签名。
-- 托盘图标假定 `32x32.png` 为纯黑剪影（`icon_as_template=true`），替换图标时注意保持模板图约束。
+- **Windows/Linux 未真机验证**：脚本按 Tauri 官方流程编写，但作者仅有 macOS 环境，Windows/Linux 构建与运行行为以实际机器为准（欢迎反馈）。
+- **重编译后必须重新签名**（macOS 专属）：`codesign` 会随二进制变化失效，忘记签名会触发 Gatekeeper 警告。
+- **ad-hoc 签名仅限本机自用**（macOS 专属）：分发他人需正式 Apple 开发者证书；Windows 分发需 `signtool` 代码签名证书。
+- **非 macOS 平台的 node 依赖 PATH 解析**：`which_node()` 在 Windows/Linux 直接委托 `Command` 按 PATH 查找 node（`which` 是 macOS 写法），GUI 启动会话 PATH 异常时需修正 PATH 或改代码。
+- **托盘图标模板化仅 macOS 生效**：`icon_as_template(true)` 在 Windows/Linux 被忽略，托盘显示原色剪影；Linux 部分桌面环境（GNOME 需 AppIndicator 扩展）不显示系统托盘。
+- **`DSH_BIN` 默认值仅 macOS 为真实路径**：Windows/Linux 内置的是占位示例路径，使用前务必用 `DSH_BIN` 环境变量注入或修改 `main.rs` 常量。
 
 ## License
 
