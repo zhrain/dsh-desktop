@@ -1,6 +1,9 @@
 # macOS
 .DS_Store
 
+# Node
+node_modules/
+
 # Rust / Tauri 构建产物
 src-tauri/target/
 

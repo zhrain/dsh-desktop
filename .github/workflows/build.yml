@@ -35,8 +35,8 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Install JS deps (tauri-cli)
-        run: npm install
+      - name: Install JS deps (tauri-cli, from lockfile)
+        run: npm ci
 
       - name: Build bundles (tauri build)
         run: npx tauri build
