@@ -31,9 +31,23 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Rust 依赖与编译产物缓存：Cargo.lock 不变则命中，可省掉每轮全量编译
+      - name: Cache Rust build (cargo registry + target)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache/
+            ~/.cargo/registry/index/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+          cache: npm   # setup-node 内建缓存，自动按 package-lock.json 键控
 
       - name: Install JS deps (tauri-cli, from lockfile)
         run: npm ci
