@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Rust / Tauri 构建产物
+src-tauri/target/
+
+# Tauri 自动生成的 schema（构建时重新生成）
+src-tauri/gen/
+
+# 本地打包产物（.app bundle，由 build 脚本生成）
+DeepSeek Harness.app/
