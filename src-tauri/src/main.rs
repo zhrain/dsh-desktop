@@ -8,6 +8,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIconBuilder, MouseButton, MouseButtonState, TrayIconEvent};
 
 const PORT: u16 = 3080;
+/// Default `dsh` CLI entry script (local checkout of deepseek-ai/deepseek-harness).
+/// Override with the `DSH_BIN` environment variable.
 const DSH_BIN: &str = "/Users/r/DataSpace/Development/AI/deepseek-harness/deepseek-harness/apps/cli/lib/bin.js";
 
 /// Managed state holding the spawned `dsh web` child process, if we own it.
@@ -37,6 +39,15 @@ fn which_node() -> Option<String> {
     None
 }
 
+/// Resolve the `dsh` CLI entry script. Prefers the `DSH_BIN` environment
+/// variable (absolute path); falls back to the hardcoded default checkout.
+fn which_dsh_bin() -> String {
+    match std::env::var("DSH_BIN") {
+        Ok(path) if !path.trim().is_empty() => path,
+        _ => DSH_BIN.to_string(),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -53,7 +64,7 @@ fn main() {
                     std::process::exit(1);
                 });
                 let spawned = Command::new(&node_cmd)
-                    .arg(DSH_BIN)
+                    .arg(which_dsh_bin()) // DSH_BIN 环境变量可覆盖默认路径
                     .arg("web")
                     .arg("--no-open") // dsh web 默认自动打开浏览器;桌面程序自带窗口,禁用之
                     .stdout(Stdio::null())

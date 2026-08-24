@@ -40,7 +40,7 @@
 
 - `port_ready()`：TCP 探测 3080，决定「复用」还是「拉起」
 - `which_node()`：`which node` → nvm 绝对路径兜底
-- `DSH_BIN`：**写死的本机绝对路径**，指向上游仓库的 `apps/cli/lib/bin.js`（见下方「已知限制」）
+- `DSH_BIN`：`dsh` CLI 入口脚本路径，**默认写死为本机 checkout 路径**，可用 `DSH_BIN` 环境变量覆盖（见「配置」）
 - 窗口关闭用 `api.prevent_close()` 拦截 + `hide()`
 
 ## 目录结构
@@ -65,7 +65,7 @@ dsh-desktop/
 
 - macOS 10.15+（`tauri.conf.json` 中 `minimumSystemVersion`）
 - Rust 工具链（本机约定 `~/.cargo/bin/cargo`）
-- [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) 已克隆并构建完成（`pnpm install && pnpm run build`）——**路径必须与本机 `main.rs` 里的 `DSH_BIN` 一致**
+- [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) 已克隆并构建完成（`pnpm install && pnpm run build`）——路径需与 `DSH_BIN` 解析结果一致（见「配置」）
 - node 可用（PATH 或 nvm）
 
 ## 构建与运行
@@ -115,9 +115,24 @@ git pull --ff-only origin master && pnpm install && pnpm run build
 
 仅当 `main.rs` 本身变更时才需要重编译 + 重新签名。
 
+## 配置
+
+### `DSH_BIN` 环境变量
+
+`dsh` CLI 入口脚本（`apps/cli/lib/bin.js`）的路径。**未设置时回退到内置默认值**（作者机器的 checkout 路径），因此克隆后**默认不能直接跑**，二选一：
+
+```bash
+# 方式一：终端启动时注入（推荐，无需改代码）
+DSH_BIN=/path/to/your/deepseek-harness/apps/cli/lib/bin.js open "DeepSeek Harness.app"
+
+# 方式二：直接修改 src-tauri/src/main.rs 里的 DSH_BIN 常量默认值
+```
+
+> 注意：从 Finder/Dock 双击启动不会读取你在 shell 里 export 的变量；
+> 要么用终端 + `open` 注入，要么改源码默认值。设置为空字符串等同于未设置。
+
 ## 已知限制
 
-- **`DSH_BIN` 硬编码本机路径**：`main.rs` 第 11 行的绝对路径是作者机器的仓库位置，其他机器克隆后需要改成自己的路径（或用环境变量参数化，欢迎 PR）。
 - **仅针对 macOS 适配**：构建/签名脚本、托盘行为细节均为 macOS 设计；Linux/Windows 未测试。
 - **重编译后必须重新签名**：`codesign` 会随二进制变化失效，忘记签名会触发 Gatekeeper 警告。
 - **ad-hoc 签名仅限本机自用**：分发给其他用户需正式 Apple 开发者证书签名。
