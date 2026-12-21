@@ -45,7 +45,7 @@ fn which_node() -> Option<String> {
         }
     }
     // Fallback: known nvm install on this machine.
-    let fallback = "/Users/r/.nvm/versions/node/v24.11.1/bin/node";
+    let fallback = "/Users/r/.nvm/versions/node/v26.15.0/bin/node";
     if std::fs::metadata(fallback).is_ok() {
         return Some(fallback.to_string());
     }
@@ -88,6 +88,17 @@ fn parse_ready_url(line: &str) -> Option<Url> {
 fn spawn_dsh_web(node_cmd: &str, dsh_bin: &str) -> (Child, mpsc::Receiver<Url>) {
     let (url_tx, url_rx) = mpsc::channel::<Url>();
     let mut command = Command::new(node_cmd);
+    // Finder may omit Node from PATH. Native plugin builds invoke it by name.
+    #[cfg(target_os = "macos")]
+    if let Some(bin) = std::path::Path::new(node_cmd).parent().filter(|p| p.is_absolute()) {
+        let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".into());
+        if !std::env::split_paths(&path).any(|p| p == bin) {
+            let mut child_path = bin.as_os_str().to_owned();
+            child_path.push(":");
+            child_path.push(path);
+            command.env("PATH", child_path);
+        }
+    }
     command
         .arg(dsh_bin) // DSH_BIN 环境变量可覆盖默认路径
         .arg("web")
